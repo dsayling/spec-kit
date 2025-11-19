@@ -1349,6 +1349,124 @@ def version():
     console.print(panel)
     console.print()
 
+@app.command()
+def sync(
+    file: Optional[str] = typer.Argument(None, help="Specific file to sync (optional)"),
+    force: bool = typer.Option(False, "--force", "-f", help="Force re-sync even if unchanged"),
+    report: bool = typer.Option(False, "--report", "-r", help="Show database report after sync"),
+):
+    """Sync markdown documents to the memory database."""
+    from .memory_sync import MemorySync
+
+    show_banner()
+    console.print("[bold]Syncing to memory database...[/bold]\n")
+
+    try:
+        syncer = MemorySync()
+
+        if file:
+            # Sync specific file
+            file_path = Path(file)
+            success = syncer.sync_single_file(file_path)
+            if success:
+                console.print(f"\n[green]Successfully synced {file}[/green]")
+        else:
+            # Sync all
+            stats = syncer.sync_all(force=force)
+
+            console.print("\n[bold green]Sync complete![/bold green]\n")
+
+            # Display stats
+            stats_table = Table(show_header=True, header_style="bold magenta")
+            stats_table.add_column("Category", style="cyan")
+            stats_table.add_column("Count", justify="right", style="green")
+
+            for key, count in stats.items():
+                stats_table.add_row(key.replace('_', ' ').title(), str(count))
+
+            console.print(stats_table)
+
+        if report:
+            console.print()
+            syncer.generate_report()
+
+    except Exception as e:
+        console.print(f"[red]Error during sync: {e}[/red]")
+        raise typer.Exit(1)
+
+@app.command()
+def export(
+    output_dir: str = typer.Argument("memory/export", help="Directory to export markdown files"),
+):
+    """Export database contents to markdown files."""
+    from .memory_sync import export_to_markdown
+    from .memory_db import MemoryDB
+
+    show_banner()
+    console.print("[bold]Exporting database to markdown...[/bold]\n")
+
+    try:
+        db = MemoryDB()
+        output_path = Path(output_dir)
+        export_to_markdown(db, output_path)
+        console.print(f"\n[green]Successfully exported to {output_path}[/green]")
+    except Exception as e:
+        console.print(f"[red]Error during export: {e}[/red]")
+        raise typer.Exit(1)
+
+@app.command()
+def search(
+    query: str = typer.Argument(..., help="Search query"),
+    limit: int = typer.Option(20, "--limit", "-l", help="Maximum number of results"),
+):
+    """Search across all stored knowledge using full-text search."""
+    from .memory_db import MemoryDB
+
+    show_banner()
+    console.print(f"[bold]Searching for:[/bold] {query}\n")
+
+    try:
+        db = MemoryDB()
+        results = db.search(query, limit=limit)
+
+        if not results:
+            console.print("[yellow]No results found[/yellow]")
+            return
+
+        console.print(f"[bold]Found {len(results)} results:[/bold]\n")
+
+        for i, result in enumerate(results, 1):
+            console.print(f"[bold cyan]{i}. {result['title']}[/bold cyan]")
+            console.print(f"   [dim]Source: {result['source_table']} (ID: {result['source_id']})[/dim]")
+
+            if result['source_table'] == 'artifacts':
+                console.print(f"   [dim]Feature: {result['feature_number']} - {result['feature_name']}[/dim]")
+                console.print(f"   [dim]Type: {result['artifact_type']}[/dim]")
+            elif result['source_table'] == 'decisions':
+                console.print(f"   [dim]Type: {result['decision_type']} | Status: {result['status']}[/dim]")
+            elif result['source_table'] == 'patterns':
+                console.print(f"   [dim]Category: {result['category']} | Usage: {result['usage_count']} | Success: {result['success_rate']:.1%}[/dim]")
+
+            console.print(f"   {result['snippet']}\n")
+
+    except Exception as e:
+        console.print(f"[red]Error during search: {e}[/red]")
+        raise typer.Exit(1)
+
+@app.command()
+def report():
+    """Display a report of database contents."""
+    from .memory_sync import MemorySync
+
+    show_banner()
+
+    try:
+        syncer = MemorySync()
+        syncer.generate_report()
+    except Exception as e:
+        console.print(f"[red]Error generating report: {e}[/red]")
+        raise typer.Exit(1)
+
 def main():
     app()
 
