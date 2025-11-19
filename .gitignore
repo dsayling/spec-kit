@@ -44,3 +44,7 @@ env/
 .genreleases/
 *.zip
 sdd-*/
+
+# Memory system test files
+memory/test-*.db
+test_memory_system.py
